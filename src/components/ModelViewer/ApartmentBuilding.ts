@@ -1,6 +1,5 @@
 import Building from "../../entities/Building";
-import Floor from "../../entities/Floor";
-import { FloorData } from "./Overlay";
+import { FloorData } from "./types";
 
 /**
  * We no longer use "quadrants" to define each apartment. Instead, each apartment
@@ -23,8 +22,6 @@ import { FloorData } from "./Overlay";
  * will multiply by `cellSize` when placing them.
  */
 
-const xGridAxisSize = 8;
-const yGridAxisSize = 10;
 const baseHeight = 0.465;
 
 // Manually‐defined outlines for each apartment (grid‐units).
@@ -177,8 +174,6 @@ const apartmentBuilding: Building = {
       id: `Floor${floorIndex + 1}`,
       floorIndex,
       // We keep the grid‐size on the Floor object even though it's unused downstream:
-      xGridAxisSize,
-      yGridAxisSize,
       height: floorHeight,
       // Swap out the old quadrants‐based array for our new outline‐based one:
       apartments: floorApartments,

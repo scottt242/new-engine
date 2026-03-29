@@ -1,6 +1,8 @@
-import { FloorData } from "../components/ModelViewer/Overlay";
+import { FloorData } from "../components/ModelViewer/types";
+
 
 type Building = {
+    imageUrl?: string;
     id: string;
     name: string;
     floors: FloorData[];

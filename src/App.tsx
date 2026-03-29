@@ -1,4 +1,4 @@
-import apartmentBuilding from "./components/ModelViewer/ApartmentBuilding";
+import apartmentBuilding from "../src/apartData";
 import { HeroSection } from "./components/HeroSection/HeroSection";
 import { NavBar } from "./components/Core/NavBar";
 import { ShowcaseSection } from "./components/ShowcaseSection/ShowcaseSection";
@@ -40,7 +40,7 @@ function App(): JSX.Element {
         ]}
       />
       <HeroSection />
-      <ShowcaseSection />
+      <ShowcaseSection building={apartmentBuilding} />
       <FeatureListSection />
       <StatListSection />
       <Footer />

@@ -9,33 +9,13 @@ import {
   LineBasicMaterial,
   MeshLambertMaterial,
 } from 'three';
-
-//
-// ————— DATA TYPES —————
-//
-
-interface Vec2 {
-  x: number;
-  y: number;
-}
-
-interface ApartmentFootprint {
-  id: string;
-  outline: Vec2[];
-  holes?: Vec2[][];
-}
-
-export interface FloorData {
-  id: string;
-  height: number;
-  apartments: ApartmentFootprint[];
-}
+import { ApartmentFootprint, FloorData } from './types';
 
 interface Overlay3DProps {
   floorsData: FloorData[];
   rotationDeg: number;
   opacity?: number;
-  cellSize?: number;    // scale factor: how many world‐units per "coordinate unit"
+  cellSize?: number;
   tiltDeg?: number;
   fovDeg?: number;
   xOffset?: number;
@@ -45,20 +25,8 @@ interface Overlay3DProps {
   gridHeight?: number;
   minWidth?: number;
   minHeight?: number;
-
-  // ← NEW: Called whenever the mouse is over an apartment (or `null` if none)
-  onApartmentHover?: (info: {
-    aptId: string;
-    floorIndex: number;
-    clientX: number;
-    clientY: number;
-  } | null) => void;
-
-  // ← NEW: Called whenever an apartment is clicked
-  onApartmentClick?: (info: {
-    aptId: string;
-    floorIndex: number;
-  }) => void;
+  onApartmentHover?: (apartment: ApartmentFootprint | null) => void;
+  onApartmentClick?: (apartment: ApartmentFootprint) => void;
 }
 
 export const Overlay3D: React.FC<Overlay3DProps> = ({
@@ -75,25 +43,20 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
   gridHeight = 10,
   minWidth = 300,
   minHeight = 200,
-  onApartmentHover,   // ← NEW
-  onApartmentClick,   // ← NEW
+  onApartmentHover,
+  onApartmentClick,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-
-  // Scene / camera / renderer refs
   const sceneRef = useRef<THREE.Scene>();
   const cameraRef = useRef<THREE.PerspectiveCamera>();
   const rendererRef = useRef<THREE.WebGLRenderer>();
   const buildingGroupRef = useRef<THREE.Group>();
   const apartmentMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
-
-  // Track hover/selection
   const hoveredApartmentRef = useRef<string | null>(null);
   const selectedAptRef = useRef<string | null>(null);
   const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster());
   const mouseRef = useRef<THREE.Vector2>(new THREE.Vector2());
   const rotationRef = useRef<number>(rotationDeg);
-
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
 
   const centerOffsetX = gridWidth / 2;
@@ -107,7 +70,6 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
     rotationRef.current = rotationDeg;
   }, [rotationDeg]);
 
-  // Responsive resize
   const handleResize = useCallback(() => {
     if (!mountRef.current || !cameraRef.current || !rendererRef.current) return;
     const containerWidth = mountRef.current.clientWidth;
@@ -119,7 +81,6 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
     cameraRef.current.updateProjectionMatrix();
   }, [minWidth, minHeight]);
 
-  // Reposition group when offsets change
   useEffect(() => {
     if (!buildingGroupRef.current) return;
     const rotRad = THREE.MathUtils.degToRad(rotationDeg);
@@ -130,10 +91,6 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
 
   useEffect(() => {
     if (!mountRef.current) return;
-
-    //
-    // ————— SCENE / CAMERA / RENDERER SETUP —————
-    //
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
@@ -158,7 +115,7 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(window.devicePixelRatio);
-    renderer.setClearColor(0x000000, 0); // transparent
+    renderer.setClearColor(0x000000, 0);
     renderer.domElement.style.background = 'transparent';
     rendererRef.current = renderer;
     mountDiv.appendChild(renderer.domElement);
@@ -180,38 +137,32 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
     scene.add(dirLight);
 
     const buildingGroup = new THREE.Group();
-    // initial offset & rotation
-    {
-      const initialRotRad = THREE.MathUtils.degToRad(rotationDeg);
-      const initDx = Math.cos(initialRotRad) * xOffset - Math.sin(initialRotRad) * yOffset;
-      const initDy = Math.sin(initialRotRad) * xOffset + Math.cos(initialRotRad) * yOffset;
-      buildingGroup.position.set(initDx, initDy, zOffset);
-    }
+    const initialRotRad = THREE.MathUtils.degToRad(rotationDeg);
+    const initDx = Math.cos(initialRotRad) * xOffset - Math.sin(initialRotRad) * yOffset;
+    const initDy = Math.sin(initialRotRad) * xOffset + Math.cos(initialRotRad) * yOffset;
+    buildingGroup.position.set(initDx, initDy, zOffset);
     buildingGroupRef.current = buildingGroup;
     scene.add(buildingGroup);
 
-    const borderMaterial = new LineBasicMaterial({ color: 0xFFFFFF, linewidth: 2 });
+    const borderMaterial = new LineBasicMaterial({ color: 0xffffff, linewidth: 2 });
 
-    //
-    // ————— BUILD FLOORS & APARTMENTS —————
-    //
     let cumulativeHeight = 0;
 
     floorsData.forEach((floor, fIndex) => {
       floor.apartments.forEach((apt) => {
-        // 1) Build a THREE.Shape from apt.outline
+        // *** SKIP unavailable apartments ***
+        if (apt.available === false) return;
+
+        // Mesh/Shape creation
         const shape = new Shape();
         const pts = apt.outline.map((p) => ({
           x: (p.x - centerOffsetX) * cellSize,
           y: (p.y - centerOffsetY) * cellSize,
         }));
         shape.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i++) {
-          shape.lineTo(pts[i].x, pts[i].y);
-        }
+        for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i].x, pts[i].y);
         shape.lineTo(pts[0].x, pts[0].y);
 
-        // 2) Add holes (if any)
         if (apt.holes) {
           apt.holes.forEach((holePts) => {
             const holePath = new Path();
@@ -220,15 +171,12 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
               y: (p.y - centerOffsetY) * cellSize,
             }));
             holePath.moveTo(hpts[0].x, hpts[0].y);
-            for (let j = 1; j < hpts.length; j++) {
-              holePath.lineTo(hpts[j].x, hpts[j].y);
-            }
+            for (let j = 1; j < hpts.length; j++) holePath.lineTo(hpts[j].x, hpts[j].y);
             holePath.lineTo(hpts[0].x, hpts[0].y);
             shape.holes.push(holePath);
           });
         }
 
-        // 3) Extrude
         const extrudeSettings: THREE.ExtrudeGeometryOptions = {
           depth: floor.height,
           bevelEnabled: false,
@@ -236,18 +184,19 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
         const geom3d = new ExtrudeGeometry(shape, extrudeSettings);
         geom3d.translate(0, 0, cumulativeHeight);
 
-        // 4) Create mesh
         const mat = new MeshLambertMaterial({ color: BASE_COLOR });
         const aptMesh = new THREE.Mesh(geom3d, mat);
+
         aptMesh.userData = {
           aptId: apt.id,
           floorIndex: fIndex,
           isApartment: true,
+          apartmentData: apt,
         };
+
         buildingGroup.add(aptMesh);
         apartmentMeshesRef.current.set(`${fIndex}_${apt.id}`, aptMesh);
 
-        // 5) Draw outline
         const edgesGeo = new EdgesGeometry(geom3d);
         const outline = new LineSegments(edgesGeo, borderMaterial);
         buildingGroup.add(outline);
@@ -255,9 +204,6 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
       cumulativeHeight += floor.height;
     });
 
-    //
-    // ————— INTERACTION HANDLERS —————
-    //
     const updateApartmentColor = (aptId: string, fIndex: number, color: number) => {
       const key = `${fIndex}_${aptId}`;
       const mesh = apartmentMeshesRef.current.get(key);
@@ -267,50 +213,36 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
     };
 
     const onMouseMove = (event: MouseEvent) => {
-      if (!cameraRef.current || !rendererRef.current || !buildingGroupRef.current) return;
+      if (!cameraRef.current || !rendererRef.current || !buildingGroupRef.current)
+        return;
       const rect = rendererRef.current.domElement.getBoundingClientRect();
       const mx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       const my = -((event.clientY - rect.top) / rect.height) * 2 + 1;
       mouseRef.current.set(mx, my);
+
       raycasterRef.current.setFromCamera(mouseRef.current, cameraRef.current);
 
-      // Only intersect objects where userData.isApartment === true
       const hits = raycasterRef.current
         .intersectObjects(buildingGroupRef.current.children, true)
         .filter((h) => (h.object.userData as any).isApartment);
 
       if (hits.length > 0) {
         const mesh = hits[0].object as THREE.Mesh;
-        const { aptId, floorIndex } = mesh.userData;
-
-        // Reset previous hover if it wasn't selected
+        const { aptId, floorIndex, apartmentData } = mesh.userData;
         if (hoveredApartmentRef.current) {
           const [prevF, prevA] = hoveredApartmentRef.current.split('_');
           if (selectedAptRef.current !== prevA) {
             updateApartmentColor(prevA, parseInt(prevF), BASE_COLOR);
           }
         }
-
-        // If this apt isn't already selected, color it HOVER_COLOR
         if (selectedAptRef.current !== aptId) {
           updateApartmentColor(aptId, floorIndex, HOVER_COLOR);
         }
         hoveredApartmentRef.current = `${floorIndex}_${aptId}`;
-
-        // ← NEW: notify parent about hover (with mouse position)
-        if (onApartmentHover) {
-          onApartmentHover({
-            aptId,
-            floorIndex,
-            clientX: event.clientX,
-            clientY: event.clientY,
-          });
-        }
-
+        if (onApartmentHover) onApartmentHover(apartmentData);
+        rendererRef.current.domElement.style.cursor = 'pointer';
         return;
       }
-
-      // No hits → clear previous hover visuals & notify parent
       if (hoveredApartmentRef.current) {
         const [fI, aI] = hoveredApartmentRef.current.split('_');
         if (selectedAptRef.current !== aI) {
@@ -318,9 +250,8 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
         }
         hoveredApartmentRef.current = null;
       }
-      if (onApartmentHover) {
-        onApartmentHover(null);
-      }
+      if (onApartmentHover) onApartmentHover(null);
+      rendererRef.current.domElement.style.cursor = 'default';
     };
 
     const onClick = () => {
@@ -328,13 +259,12 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
       const [fI, aI] = hoveredApartmentRef.current.split('_');
       const floorIndex = parseInt(fI);
       const aptId = aI;
-
+      const mesh = apartmentMeshesRef.current.get(hoveredApartmentRef.current);
+      const apartmentData = mesh?.userData.apartmentData;
       if (selectedAptRef.current === aptId) {
-        // Deselect
         updateApartmentColor(aptId, floorIndex, BASE_COLOR);
         selectedAptRef.current = null;
       } else {
-        // Clear previous selection
         if (selectedAptRef.current) {
           apartmentMeshesRef.current.forEach((mesh) => {
             if (mesh.userData.aptId === selectedAptRef.current) {
@@ -346,18 +276,11 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
             }
           });
         }
-        // Select new
         selectedAptRef.current = aptId;
-        apartmentMeshesRef.current.forEach((mesh) => {
-          if (mesh.userData.aptId === aptId) {
-            updateApartmentColor(aptId, mesh.userData.floorIndex, SELECT_COLOR);
-          }
-        });
+        updateApartmentColor(aptId, floorIndex, SELECT_COLOR);
       }
-
-      // ← NEW: notify parent about the click
-      if (onApartmentClick) {
-        onApartmentClick({ aptId, floorIndex });
+      if (onApartmentClick && apartmentData) {
+        onApartmentClick(apartmentData);
       }
     };
 
@@ -365,9 +288,6 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
     canvas.addEventListener('mousemove', onMouseMove);
     canvas.addEventListener('click', onClick);
 
-    //
-    // ————— RENDER LOOP —————
-    //
     const animate = () => {
       requestAnimationFrame(animate);
       if (buildingGroupRef.current) {
@@ -393,22 +313,23 @@ export const Overlay3D: React.FC<Overlay3DProps> = ({
       }
     };
   }, [
-    // Fix here
-    // floorsData,
-    // rotationDeg,
-    // tiltDeg,
-    // fovDeg,
-    // xOffset,
-    // yOffset,
-    // zOffset,
-    // cellSize,
-    // gridWidth,
-    // gridHeight,
-    // handleResize,
-    // minWidth,
-    // minHeight,
-    // onApartmentHover,  // ← include in deps
-    // onApartmentClick,  // ← include in deps
+    floorsData,
+    rotationDeg,
+    tiltDeg,
+    fovDeg,
+    xOffset,
+    yOffset,
+    zOffset,
+    cellSize,
+    gridWidth,
+    gridHeight,
+    handleResize,
+    minWidth,
+    minHeight,
+    onApartmentHover,
+    onApartmentClick,
+    centerOffsetX,
+    centerOffsetY,
   ]);
 
   return (
