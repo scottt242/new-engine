@@ -1,5 +1,3 @@
-import { scale } from "framer-motion";
-
 export interface FeatureCardProps {
   title: string;
   description: string;
@@ -52,18 +50,18 @@ export function FeatureCard({
         />
 
         {/* horizontal gradient */}
-        {/* {gradientXPosition !== "none" && (
+        {gradientXPosition !== "none" && (
           <div
             className={`absolute inset-0 pointer-events-none ${gradientXClasses[gradientXPosition]}`}
           />
-        )} */}
+        )}
 
         {/* vertical gradient */}
-        {/* {gradientYPosition !== "none" && (
+        {gradientYPosition !== "none" && (
           <div
             className={`absolute inset-0 pointer-events-none ${gradientYClasses[gradientYPosition]}`}
           />
-        )} */}
+        )}
       </div>
     </div>
   );

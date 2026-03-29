@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useState } from "react";
 import clsx from "clsx";
-import { ChevronDown, ChevronLeft, Hotel } from "lucide-react";
+import { ChevronDown, Hotel } from "lucide-react";
 import { ApartmentFootprint, Building } from "../ModelViewer/types";
 
 interface ApartmentListProps {
@@ -26,14 +26,14 @@ export function ApartmentList({
         setHovered(apartment);
       }
     },
-    [building.floors]
+    [setHovered]
   );
 
   const handleListClick = useCallback(
     (apartment: ApartmentFootprint) => {
       setSelected(apartment);
     },
-    [building.floors]
+    [setSelected]
   );
   return (
     <div className="bg-[#ffffffa1] backdrop-blur-md rounded-2xl w-full h-full p-4 flex flex-col pointer-events-auto shadow-xl">

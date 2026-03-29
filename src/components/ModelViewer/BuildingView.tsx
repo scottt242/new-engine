@@ -25,7 +25,7 @@ export const BuildingView = ({
 }: BuildingViewProps) => {
   const rotateCursor = `url(/cursors/help.cur) 0 0, auto`;
   const totalFrames = 120;
-  const { isImageCached } = useProgressiveImagePreload(
+  useProgressiveImagePreload(
     getFrameUrl,
     cubeRotationData.frameIndex,
     totalFrames,

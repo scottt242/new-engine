@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import { useId } from "react";
 import clsx from "clsx";
 import { ChevronLeft } from "lucide-react";
 import { ApartmentFootprint, ApartmentRoom, PanoramaNode } from "./types";

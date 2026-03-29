@@ -17,7 +17,7 @@ export function ShowcaseSection({ building }: EngineProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Sidebar visibility
-  const [sidebarVisible, setSidebarVisible] = useState<boolean>(true);
+  const sidebarVisible = true;
 
   // Selection/hover state
   const [hovered, setHovered] = useState<ApartmentFootprint | null>(null);
@@ -30,6 +30,7 @@ export function ShowcaseSection({ building }: EngineProps): JSX.Element {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [nodeAngleFov, setNodeAngleFov] = useState<number | null>(null);
   const cubeRotationData = useCubeRotation(120);
+  const { nextFrame, prevFrame } = cubeRotationData;
 
   // Fullscreen handler for left panel
   const handleFullscreen = useCallback(async () => {
@@ -59,12 +60,12 @@ export function ShowcaseSection({ building }: EngineProps): JSX.Element {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") cubeRotationData.nextFrame();
-      if (e.key === "ArrowLeft") cubeRotationData.prevFrame();
+      if (e.key === "ArrowRight") nextFrame();
+      if (e.key === "ArrowLeft") prevFrame();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [cubeRotationData.nextFrame, cubeRotationData.prevFrame]);
+  }, [nextFrame, prevFrame]);
 
   return (
     <section className="section-padding bg-gray-50 text-black py-16" ref={containerRef}>
@@ -89,8 +90,8 @@ export function ShowcaseSection({ building }: EngineProps): JSX.Element {
                   isFullScreen={isFullscreen}
                   selectedRoom={selectedRoom}
                   handleFullscreen={handleFullscreen}
-                  prevFrame={cubeRotationData.prevFrame}
-                  nextFrame={cubeRotationData.nextFrame}
+                  prevFrame={prevFrame}
+                  nextFrame={nextFrame}
                 />
               </div>
               {selectedRoom ? (
